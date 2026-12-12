@@ -3,6 +3,9 @@
 .env.*
 !.env.example
 
+# Runtime generated data
+history.json
+
 # Python virtual environments
 .venv/
 venv/

@@ -1,21 +1,23 @@
-# Social Media Caption Generator (Week 1)
+# ContentForge CLI (Week 1 + Week 2)
 
-A beginner-friendly Python CLI tool that connects to the Groq LLM API safely using `.env` secrets and generates 3 distinct social media caption options for any topic.
+A Python terminal tool powered by the Groq LLM API using reusable prompt templates, few-shot prompting, automatic hashtag suggestions, and persistent generation history.
 
-## 1. Get a Free Groq API Key
-1. Go to https://console.groq.com/ and sign in.
-2. Open **API Keys** (`https://console.groq.com/keys`) and create a key.
-3. Groq's free tier is rate-limited (typically ~30 requests/minute with daily token/request caps; check Groq's rate-limit docs for exact per-model limits).
+## Project Files
+- `caption_cli.py`: Interactive ContentForge menu (`Caption`, `Tweet`, `Blog outline`, `View history`, `Regenerate`, `Quit`)
+- `prompts.py`: System prompt and template functions (`caption`, `tweet`, `blog_outline`, `hashtag_suggestions`, `with_tweak`)
+- `history.py`: `ContentHistory` class saving/loading entries from `history.json`
+- `.env.example`: Environment template (`API_KEY`, optional `GROQ_MODEL`)
 
-## 2. Setup & Run
-1. Copy `.env.example` to `.env` and paste your key into `API_KEY=...`.
-2. Create a virtual environment and install dependencies:
+## Setup & Run
 
     python -m venv .venv
     .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-
-3. Run the CLI from the project folder:
-
+    copy .env.example .env
+    # Add your Groq API key (and optional GROQ_MODEL) to .env
     .\.venv\Scripts\python.exe caption_cli.py
 
-Type a topic, pick an optional tone (`upbeat`, `funny`, `professional`, `casual`), and type `quit` to exit.
+## Testing Week 2 Features
+- Run options `1`, `2`, and `3` on the same topic (e.g. `Artificial intelligence`) to compare format and length across platforms.
+- In option `2` (Tweet), test once with few-shot examples (`Y`) and once without (`n`) to see format consistency improvements.
+- Press `R` after any generation to test prompt tweaks (e.g. `1` for shorter output).
+- Quit (`5`) and restart the CLI, then press `4` to verify `history.json` persisted across restarts.
