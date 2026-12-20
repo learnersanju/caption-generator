@@ -1,12 +1,13 @@
-# ContentForge CLI (Week 1 + Week 2)
+# ContentForge CLI (Weeks 1–3)
 
-A Python terminal tool powered by the Groq LLM API using reusable prompt templates, few-shot prompting, automatic hashtag suggestions, and persistent generation history.
+A Python terminal tool powered by the Groq LLM API for generating multi-format social content and structured 7-day JSON content calendars with validation, automatic retries, and JSON persistence.
 
 ## Project Files
-- `caption_cli.py`: Interactive ContentForge menu (`Caption`, `Tweet`, `Blog outline`, `View history`, `Regenerate`, `Quit`)
-- `prompts.py`: System prompt and template functions (`caption`, `tweet`, `blog_outline`, `hashtag_suggestions`, `with_tweak`)
+- `caption_cli.py`: Interactive ContentForge CLI menu (single posts, history, 7-day calendar, day regeneration)
+- `content_calendar.py`: JSON schema validation (`parse_and_validate`), retry loop (`generate_calendar`), persistence (`calendar.json`), table renderer, and `regenerate_day`
+- `prompts.py`: System prompts, single-content templates, and JSON calendar prompts
+- `llm_client.py`: Shared Groq API wrapper with `.env` loading and 404 model fallback
 - `history.py`: `ContentHistory` class saving/loading entries from `history.json`
-- `.env.example`: Environment template (`API_KEY`, optional `GROQ_MODEL`)
 
 ## Setup & Run
 
@@ -16,8 +17,7 @@ A Python terminal tool powered by the Groq LLM API using reusable prompt templat
     # Add your Groq API key (and optional GROQ_MODEL) to .env
     .\.venv\Scripts\python.exe caption_cli.py
 
-## Testing Week 2 Features
-- Run options `1`, `2`, and `3` on the same topic (e.g. `Artificial intelligence`) to compare format and length across platforms.
-- In option `2` (Tweet), test once with few-shot examples (`Y`) and once without (`n`) to see format consistency improvements.
-- Press `R` after any generation to test prompt tweaks (e.g. `1` for shorter output).
-- Quit (`5`) and restart the CLI, then press `4` to verify `history.json` persisted across restarts.
+## Testing Week 3 Features
+- Use option `5` to generate a 7-day JSON content calendar and inspect `calendar.json`.
+- Use option `6` (`View calendar`) after restarting the CLI to verify `calendar.json` reloads into a table cleanly.
+- Use option `7` to regenerate a single day without touching the rest of the week.

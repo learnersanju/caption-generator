@@ -1,136 +1,19 @@
-"""ContentForge CLI — Week 2: Prompt Templates, History & Regeneration."""
+"""ContentForge CLI — Weeks 1-3: Templates, History, and Structured JSON Calendar."""
 
-import os
 import time
-from pathlib import Path
 from typing import Any, Dict, Optional
 
-from dotenv import load_dotenv
-from groq import (
-    APIConnectionError,
-    APIError,
-    AuthenticationError,
-    Groq,
-    RateLimitError,
-)
-
+import content_calendar
 import prompts
 from history import ContentHistory
-
-BASE_DIR = Path(__file__).resolve().parent
-load_dotenv()
-load_dotenv(BASE_DIR / ".env")
-
-NON_CHAT_KEYWORDS = ("whisper", "tts", "orpheus", "playai", "guard", "embed")
-PREFERRED_MODELS = (
-    "llama-3.3-70b-versatile",
-    "llama-3.1-8b-instant",
-    "openai/gpt-oss-120b",
-    "openai/gpt-oss-20b",
-    "qwen/qwen3-32b",
-    "meta-llama/llama-4-scout-17b-16e-instruct",
-)
-
-ACTIVE_MODEL: Optional[str] = os.getenv("GROQ_MODEL") or None
-
-
-def get_client() -> Groq:
-    """Create a Groq client using API_KEY (or GROQ_API_KEY) from .env."""
-    api_key = os.getenv("API_KEY") or os.getenv("GROQ_API_KEY")
-    if not api_key or api_key.strip() in {"", "your_groq_api_key_here"}:
-        raise ValueError(
-            "Missing API key! Set API_KEY=... in your .env file and run from this folder."
-        )
-    return Groq(api_key=api_key.strip(), timeout=20.0)
-
-
-def pick_available_chat_model(client: Groq) -> Optional[str]:
-    """Query Groq for an active text-chat model available to this API key."""
-    models_resp = client.models.list()
-    available = [
-        m.id
-        for m in models_resp.data
-        if getattr(m, "active", True)
-        and not any(bad in m.id.lower() for bad in NON_CHAT_KEYWORDS)
-    ]
-    if not available:
-        return None
-    for preferred in PREFERRED_MODELS:
-        if preferred in available:
-            return preferred
-    return available[0]
-
-
-def call_llm(user_prompt: str, max_tokens: int = 700) -> Optional[str]:
-    """Send a prompt using ContentForge's system prompt, with safe error handling."""
-    global ACTIVE_MODEL
-
-    try:
-        client = get_client()
-        if not ACTIVE_MODEL:
-            ACTIVE_MODEL = pick_available_chat_model(client)
-            if not ACTIVE_MODEL:
-                print("No active chat models found for your API key.")
-                return None
-
-        try:
-            response = client.chat.completions.create(
-                model=ACTIVE_MODEL,
-                messages=[
-                    {"role": "system", "content": prompts.SYSTEM_PROMPT},
-                    {"role": "user", "content": user_prompt},
-                ],
-                temperature=0.75,
-                max_tokens=max_tokens,
-            )
-        except APIError as err:
-            if getattr(err, "status_code", None) == 404:
-                fallback = pick_available_chat_model(client)
-                if fallback and fallback != ACTIVE_MODEL:
-                    print(f"Model '{ACTIVE_MODEL}' unavailable; switching to '{fallback}'.")
-                    ACTIVE_MODEL = fallback
-                    response = client.chat.completions.create(
-                        model=ACTIVE_MODEL,
-                        messages=[
-                            {"role": "system", "content": prompts.SYSTEM_PROMPT},
-                            {"role": "user", "content": user_prompt},
-                        ],
-                        temperature=0.75,
-                        max_tokens=max_tokens,
-                    )
-                else:
-                    raise
-            else:
-                raise
-
-        reply = response.choices[0].message.content
-        if not reply or not reply.strip():
-            print("The model returned an empty response. Please try again.")
-            return None
-        return reply.strip()
-
-    except ValueError as err:
-        print(f"Configuration error: {err}")
-    except AuthenticationError:
-        print("Authentication failed: check API_KEY in your .env file.")
-    except RateLimitError:
-        print("Free-tier rate limit reached! Wait a few seconds and try again.")
-    except APIConnectionError:
-        print("Network error: couldn't reach Groq. Check your internet connection.")
-    except APIError as err:
-        status = getattr(err, "status_code", "unknown")
-        print(f"API error (status {status}): {err}")
-    except Exception as err:
-        print(f"Unexpected error: {err}")
-
-    return None
+from llm_client import BASE_DIR, call_llm
 
 
 def prompt_non_empty(label: str) -> Optional[str]:
-    """Ask for non-empty input; return None if user cancels or enters empty text."""
+    """Ask for non-empty input; return None if user leaves it blank."""
     value = input(label).strip()
     if not value:
-        print("Topic can't be empty. Please try again.")
+        print("Input can't be empty. Please try again.")
         return None
     return value
 
@@ -143,9 +26,9 @@ def generate_and_store(
     append_hashtags: bool = False,
     cached_hashtags: Optional[str] = None,
 ) -> Optional[Dict[str, Any]]:
-    """Run generation, optionally append hashtags, print output, and save to history."""
+    """Run single-item generation, optionally append hashtags, print output, and save to history."""
     print(f"\nGenerating {content_type} for '{topic}'...")
-    output = call_llm(user_prompt)
+    output = call_llm(user_prompt=user_prompt, system_prompt=prompts.SYSTEM_PROMPT)
     if not output:
         return None
 
@@ -153,7 +36,11 @@ def generate_and_store(
     if append_hashtags:
         if not hashtags:
             time.sleep(0.5)
-            hashtags = call_llm(prompts.hashtag_suggestions(topic), max_tokens=120)
+            hashtags = call_llm(
+                user_prompt=prompts.hashtag_suggestions(topic),
+                system_prompt=prompts.SYSTEM_PROMPT,
+                max_tokens=120,
+            )
         if hashtags:
             output = f"{output}\n\nHashtags: {hashtags}"
 
@@ -185,7 +72,10 @@ def display_history(history: ContentHistory) -> None:
         print("-" * 60)
 
 
-def handle_regenerate(history: ContentHistory, last_request: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+def handle_regenerate(
+    history: ContentHistory,
+    last_request: Optional[Dict[str, Any]],
+) -> Optional[Dict[str, Any]]:
     """Rerun the last prompt with a user-selected adjustment instruction."""
     if not last_request:
         print("Nothing to regenerate yet! Generate a caption, tweet, or blog outline first.")
@@ -215,15 +105,70 @@ def handle_regenerate(history: ContentHistory, last_request: Optional[Dict[str, 
     return updated or last_request
 
 
+def handle_generate_calendar() -> None:
+    """Prompt for topics, generate a 7-day JSON calendar with retry validation, and save."""
+    print("\nEnter comma-separated topics for your week (or press Enter for sample topics):")
+    raw_topics = input("Topics: ").strip()
+    if not raw_topics:
+        topics = [
+            "Morning productivity routines",
+            "Python tips for beginners",
+            "Behind the scenes of an AI internship",
+            "Weekend recharge ideas",
+        ]
+        print(f"Using sample topics: {topics}")
+    else:
+        topics = [t.strip() for t in raw_topics.split(",") if t.strip()]
+
+    print("\nGenerating 7-day structured JSON calendar...")
+    items = content_calendar.generate_calendar(topics, content_calendar.DEFAULT_DAYS)
+    if not items:
+        return
+
+    if content_calendar.save_calendar(items):
+        print(f"Saved {len(items)}-day calendar to calendar.json!")
+    content_calendar.display_calendar(items)
+
+
+def handle_view_calendar() -> None:
+    """Load calendar.json and print it in a readable table."""
+    items = content_calendar.load_calendar()
+    content_calendar.display_calendar(items)
+
+
+def handle_regenerate_day() -> None:
+    """Stretch goal: regenerate one day in calendar.json while keeping others unchanged."""
+    items = content_calendar.load_calendar()
+    if not items:
+        print("\nNo saved calendar found. Use option 5 to generate a calendar first!")
+        return
+
+    available = ", ".join(str(item.get("day", "")) for item in items)
+    print(f"\nSaved calendar days: {available}")
+    day = prompt_non_empty("Which day do you want to regenerate? (e.g. Wednesday): ")
+    if not day:
+        return
+
+    tweak = input("Optional instruction (e.g. 'make it funny') [Enter = default]: ").strip()
+    print(f"\nRegenerating {day}...")
+    updated = content_calendar.regenerate_day(day=day, items=items, tweak=tweak)
+    if updated:
+        print("Updated calendar saved to calendar.json!")
+        content_calendar.display_calendar(updated)
+
+
 def main() -> None:
     history = ContentHistory(filepath=str(BASE_DIR / "history.json"))
+    saved_calendar = content_calendar.load_calendar()
     last_request: Optional[Dict[str, Any]] = None
 
-    print("=" * 60)
-    print("  ContentForge CLI — Multi-Format AI Content Studio (Week 2)")
+    print("=" * 64)
+    print("  ContentForge CLI — AI Content & Weekly Calendar Studio (Week 3)")
     if history.entries:
-        print(f"  Loaded {len(history.entries)} saved item(s) from history.json.")
-    print("=" * 60)
+        print(f"  Loaded {len(history.entries)} item(s) from history.json.")
+    if saved_calendar:
+        print(f"  Loaded {len(saved_calendar)}-day plan from calendar.json.")
+    print("=" * 64)
 
     try:
         while True:
@@ -232,13 +177,16 @@ def main() -> None:
             print("  2) Tweet (few-shot vs zero-shot)")
             print("  3) Blog outline")
             print("  4) View history")
-            print("  5) Quit")
+            print("  5) Generate 7-day content calendar ")
+            print("  6) View calendar")
+            print("  7) Regenerate one calendar day")
+            print("  8) Quit")
             if last_request:
                 print(f"  R) Regenerate last ({last_request['type']}: '{last_request['topic']}')")
 
             choice = input("\nSelect an option: ").strip().lower()
 
-            if choice in {"5", "quit", "q"}:
+            if choice in {"8", "quit", "q"}:
                 break
 
             elif choice == "1":
@@ -284,11 +232,20 @@ def main() -> None:
             elif choice == "4":
                 display_history(history)
 
+            elif choice == "5":
+                handle_generate_calendar()
+
+            elif choice == "6":
+                handle_view_calendar()
+
+            elif choice == "7":
+                handle_regenerate_day()
+
             elif choice in {"r", "regenerate"}:
                 last_request = handle_regenerate(history, last_request)
 
             else:
-                print("Invalid option—please choose 1, 2, 3, 4, 5, or R.")
+                print("Invalid option—please choose 1-8 or R.")
 
             time.sleep(0.5)
 

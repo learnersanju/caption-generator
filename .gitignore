@@ -5,6 +5,7 @@
 
 # Runtime generated data
 history.json
+calendar.json
 
 # Python virtual environments
 .venv/
