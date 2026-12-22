@@ -1,23 +1,43 @@
-# ContentForge CLI (Weeks 1–3)
+# ContentForge — AI Content & Calendar Studio (Weeks 1–4)
 
-A Python terminal tool powered by the Groq LLM API for generating multi-format social content and structured 7-day JSON content calendars with validation, automatic retries, and JSON persistence.
+ContentForge is a Python + Streamlit GenAI application powered by the Groq API. It plans, generates, validates, guards, edits, and exports structured multi-day social media content calendars alongside single-post templates and an automated evaluation suite.
 
-## Project Files
-- `caption_cli.py`: Interactive ContentForge CLI menu (single posts, history, 7-day calendar, day regeneration)
-- `content_calendar.py`: JSON schema validation (`parse_and_validate`), retry loop (`generate_calendar`), persistence (`calendar.json`), table renderer, and `regenerate_day`
-- `prompts.py`: System prompts, single-content templates, and JSON calendar prompts
-- `llm_client.py`: Shared Groq API wrapper with `.env` loading and 404 model fallback
-- `history.py`: `ContentHistory` class saving/loading entries from `history.json`
+## Features Across Weeks 1–4
+- **Safe API Integration (`llm_client.py`):** `.env` secret management with `python-dotenv`, friendly error handling, and automatic 404 model fallback.
+- **Reusable Prompt Templates (`prompts.py`):** System voice rules, few-shot tweets, blog outlines, hashtag suggestions, brand-voice conditioning, and JSON calendar prompts.
+- **Structured JSON Calendar (`content_calendar.py`):** Schema validation (`parse_and_validate`), up-to-2-retry JSON repair loop (`generate_calendar`), single-day regeneration (`regenerate_day`), and `calendar.json` persistence.
+- **Streamlit Web UI (`app.py`):** Topic & day-count form, editable `st.data_editor` table, per-row `Regenerate` buttons, `calendar.json` / `calendar.txt` exports, and a Brand Voice before/after comparison tab.
+- **Guardrails (`guardrails.py`):** Whole-word banned-term checks before generation and post-generation scanning with automatic rewrite attempts.
+- **Evaluation Suite (`eval_prompts.json`, `evaluate.py`):** Automated 10-case benchmark scoring schema compliance, guardrail blocking, length limits, and hashtag coverage.
 
-## Setup & Run
+## Setup
 
     python -m venv .venv
     .\.venv\Scripts\python.exe -m pip install -r requirements.txt
     copy .env.example .env
     # Add your Groq API key (and optional GROQ_MODEL) to .env
+
+## Usage
+
+### 1. Launch the Streamlit UI (recommended)
+
+    .\.venv\Scripts\streamlit.exe run app.py
+
+### 2. Run the Automated Evaluation Suite
+
+    .\.venv\Scripts\python.exe evaluate.py
+
+### 3. Run the Terminal CLI (Weeks 1–3 mode)
+
     .\.venv\Scripts\python.exe caption_cli.py
 
-## Testing Week 3 Features
-- Use option `5` to generate a 7-day JSON content calendar and inspect `calendar.json`.
-- Use option `6` (`View calendar`) after restarting the CLI to verify `calendar.json` reloads into a table cleanly.
-- Use option `7` to regenerate a single day without touching the rest of the week.
+## Evaluation Findings & Improvements Made
+- **Word-boundary matching fix:** Early substring matching could false-flag legitimate words (e.g., `"kill"` matching inside `"SkillMe"`). Switching `guardrails.py` to `\b...\b` regex boundaries fixed false positives while keeping banned-word detection accurate.
+- **Tighter character & hashtag instructions:** Added explicit `under 280 characters` and `2-4 hashtags` constraints in `prompts.py` so outputs consistently meet length budgets in `evaluate.py`.
+- **Table state synchronization:** In `app.py`, bumping the `st.data_editor` widget key after `regenerate_day` prevents stale cached cells from hiding newly regenerated content.
+
+## Known Limitations
+- **Keyword-based guardrails:** `guardrails.py` checks an explicit `BANNED_WORDS` list; it is fast and transparent, but will not catch subtle sarcasm, coded phrasing, or nuanced policy violations the way a dedicated moderation classifier would.
+- **Free-tier rate limits:** Groq free-tier RPM/TPM limits can throttle rapid back-to-back runs in `evaluate.py` or multi-day regenerations if delays are removed.
+- **Prompted JSON reliability:** Relies on prompt instructions + `parse_and_validate` retries (up to 2), so unusually adversarial inputs can still occasionally exhaust retries.
+- **Single-user local storage:** `calendar.json` and `history.json` store state locally on disk rather than in a multi-user database.

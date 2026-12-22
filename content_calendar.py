@@ -7,6 +7,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Union
 
+import guardrails
 import prompts
 from llm_client import BASE_DIR, call_llm
 
@@ -116,10 +117,11 @@ def generate_calendar(
     days: Optional[List[str]] = None,
     llm_fn: Optional[Callable[[str, str, int], Optional[str]]] = None,
     max_retries: int = 2,
+    brand_voice: str = "",
 ) -> Optional[List[Dict[str, Any]]]:
     """
     Generate a multi-day content calendar as validated JSON objects.
-    Retries up to `max_retries` times if parsing or schema validation fails.
+    Enforces input guardrails and retries up to `max_retries` times on malformed JSON.
     """
     if isinstance(topics, str):
         clean_topics = [t.strip() for t in topics.split(",") if t.strip()]
@@ -130,9 +132,17 @@ def generate_calendar(
         print("Oops! Please provide at least one topic for the calendar.")
         return None
 
+    is_safe, blocked_words = guardrails.check_topics(clean_topics)
+    if not is_safe:
+        print(
+            "Guardrail blocked generation: input topic(s) contain banned word(s): "
+            f"{', '.join(blocked_words)}"
+        )
+        return None
+
     target_days = days if days else DEFAULT_DAYS
     caller = llm_fn or _default_llm_caller
-    prompt = prompts.calendar_plan(clean_topics, target_days)
+    prompt = prompts.calendar_plan(clean_topics, target_days, brand_voice=brand_voice)
 
     last_error: Optional[Exception] = None
     last_raw = ""
@@ -156,7 +166,28 @@ def generate_calendar(
 
         last_raw = raw_response
         try:
-            return parse_and_validate(raw_response, expected_days=target_days)
+            items = parse_and_validate(raw_response, expected_days=target_days)
+            flagged = guardrails.scan_calendar_items(items)
+            if flagged:
+                for entry in flagged:
+                    print(
+                        f"Guardrail flagged {entry['day']} for banned word(s): "
+                        f"{', '.join(entry['matches'])}. Attempting clean rewrite..."
+                    )
+                    rewritten = regenerate_day(
+                        day=entry["day"],
+                        items=items,
+                        tweak=(
+                            "Rewrite safely using strictly constructive, brand-safe language. "
+                            f"Do NOT use: {', '.join(entry['matches'])}."
+                        ),
+                        brand_voice=brand_voice,
+                        llm_fn=llm_fn,
+                        save_to_disk=False,
+                    )
+                    if rewritten:
+                        items = rewritten
+            return items
         except ValueError as err:
             last_error = err
 
@@ -207,11 +238,13 @@ def regenerate_day(
     filepath: Union[str, Path] = DEFAULT_CALENDAR_PATH,
     llm_fn: Optional[Callable[[str, str, int], Optional[str]]] = None,
     max_retries: int = 2,
+    brand_voice: str = "",
+    save_to_disk: bool = True,
 ) -> Optional[List[Dict[str, Any]]]:
-    """Stretch goal: redo a single day's item while keeping the rest of the calendar unchanged."""
+    """Redo a single day's item while keeping the rest of the calendar unchanged."""
     calendar_items = items if items is not None else load_calendar(filepath)
     if not calendar_items:
-        print("No saved calendar found. Generate a calendar first (option 5).")
+        print("No saved calendar found. Generate a calendar first.")
         return None
 
     query = day.strip().lower()
@@ -234,7 +267,12 @@ def regenerate_day(
     target_item = calendar_items[match_idx]
     other_items = [item for i, item in enumerate(calendar_items) if i != match_idx]
     caller = llm_fn or _default_llm_caller
-    prompt = prompts.regenerate_day_prompt(target_item, other_items, tweak=tweak)
+    prompt = prompts.regenerate_day_prompt(
+        target_item,
+        other_items,
+        tweak=tweak,
+        brand_voice=brand_voice,
+    )
 
     last_error: Optional[Exception] = None
     last_raw = ""
@@ -261,7 +299,8 @@ def regenerate_day(
             new_item = parse_and_validate_item(raw_response, expected_day=target_item["day"])
             updated = list(calendar_items)
             updated[match_idx] = new_item
-            save_calendar(updated, filepath=filepath)
+            if save_to_disk:
+                save_calendar(updated, filepath=filepath)
             return updated
         except ValueError as err:
             last_error = err

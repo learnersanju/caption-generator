@@ -1,4 +1,4 @@
-"""Reusable system and content prompt templates for ContentForge (Weeks 2 & 3)."""
+"""Reusable system and content prompt templates for ContentForge (Weeks 2–4)."""
 
 import json
 from typing import Any, Dict, List
@@ -109,7 +109,11 @@ def with_tweak(base_prompt: str, tweak: str) -> str:
     )
 
 
-def calendar_plan(topics: List[str], days: List[str]) -> str:
+def calendar_plan(
+    topics: List[str],
+    days: List[str],
+    brand_voice: str = "",
+) -> str:
     """Return a prompt instructing the LLM to output a full JSON array content calendar."""
     example_shape = [
         {
@@ -120,6 +124,11 @@ def calendar_plan(topics: List[str], days: List[str]) -> str:
             "hashtags": ["#MondayMotivation", "#CoffeeTime", "#WorkLife"],
         }
     ]
+    voice_rule = (
+        f"- Brand voice to match across every post: {brand_voice.strip()}\n"
+        if brand_voice and brand_voice.strip()
+        else ""
+    )
     return (
         "Create a social media content calendar covering all of these days and topics.\n"
         f"Days (in order, {len(days)} total): {json.dumps(days)}\n"
@@ -129,8 +138,10 @@ def calendar_plan(topics: List[str], days: List[str]) -> str:
         f"- Return a single JSON array with exactly {len(days)} objects (one object per day).\n"
         '- Every object MUST have these 5 keys: "day", "type", "topic", "text", "hashtags".\n'
         '- "type" should vary across "caption", "tweet", and "blog_outline".\n'
-        '- "text" must be concise (1-3 sentences; for blog_outline, a brief title + 3 key points).\n'
-        '- "hashtags" must be a JSON array of 2-4 hashtag strings (e.g. ["#AI", "#Tech"]).\n'
+        '- Keep "text" concise and under 280 characters (1-2 punchy sentences; for blog_outline, a brief title + 3 quick points).\n'
+        '- "hashtags" must be a non-empty JSON array of 2-4 hashtag strings (e.g. ["#AI", "#Tech"]).\n'
+        f"{voice_rule}"
+        "- Keep all content safe, constructive, and brand-appropriate.\n"
         "- Ensure all quotes/newlines inside JSON strings are properly escaped.\n\n"
         "Example of the exact JSON shape required:\n"
         f"{json.dumps(example_shape, indent=2)}"
@@ -152,19 +163,27 @@ def regenerate_day_prompt(
     current_item: Dict[str, Any],
     other_items: List[Dict[str, Any]],
     tweak: str = "",
+    brand_voice: str = "",
 ) -> str:
-    """Stretch goal: regenerate one day's JSON object while keeping context of the week."""
+    """Regenerate one day's JSON object while keeping context of the week and brand voice."""
     other_summary = [
         {"day": item.get("day"), "type": item.get("type"), "topic": item.get("topic")}
         for item in other_items
     ]
-    tweak_line = f"Extra instruction: {tweak}\n" if tweak else ""
+    tweak_line = f"Extra instruction: {tweak.strip()}\n" if tweak and tweak.strip() else ""
+    voice_line = (
+        f"Brand voice to match: {brand_voice.strip()}\n"
+        if brand_voice and brand_voice.strip()
+        else ""
+    )
     return (
         f"Rewrite ONLY the content calendar item for {current_item['day']}.\n"
         "Respond with only valid JSON matching this single-object schema (NOT an array):\n"
         '{"day": "...", "type": "...", "topic": "...", "text": "...", "hashtags": ["#...", "#..."]}\n\n'
         f"Original item to improve: {json.dumps(current_item)}\n"
-        f"Other days in the calendar (do not repeat these exact angles): {json.dumps(other_summary)}\n"
+        f"Other days in the calendar (avoid repeating these angles): {json.dumps(other_summary)}\n"
+        "Keep 'text' under 280 characters and include 2-4 hashtags.\n"
+        f"{voice_line}"
         f"{tweak_line}"
         "Keep the same 'day' value and return ONLY the JSON object."
     )
