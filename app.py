@@ -9,10 +9,9 @@ import streamlit as st
 import content_calendar
 import guardrails
 import llm_client
-import prompts
 
 st.set_page_config(
-    page_title="ContentForge — AI Content Calendar",
+    page_title="ContentForge: Prompt-Powered Content Generator",
     page_icon="📅",
     layout="wide",
 )
@@ -34,7 +33,11 @@ def calendar_to_df(items: List[Dict[str, Any]]) -> pd.DataFrame:
     rows = []
     for item in items:
         tags = item.get("hashtags", [])
-        tag_str = " ".join(str(t).strip() for t in tags if str(t).strip()) if isinstance(tags, list) else str(tags)
+        tag_str = (
+            " ".join(str(t).strip() for t in tags if str(t).strip())
+            if isinstance(tags, list)
+            else str(tags)
+        )
         rows.append(
             {
                 "day": str(item.get("day", "")),
@@ -82,14 +85,14 @@ def df_to_calendar_items(df: pd.DataFrame) -> List[Dict[str, Any]]:
 
 def calendar_to_text(items: List[Dict[str, Any]]) -> str:
     """Format the calendar cleanly as a human-readable text export."""
-    lines = ["ContentForge Weekly Content Calendar", "=" * 44, ""]
+    lines = ["ContentForge: Prompt-Powered Content Generator", "=" * 46, ""]
     for item in items:
         tags = " ".join(item.get("hashtags", []))
         lines.append(f"[{item['day']}] ({item['type']}) — {item['topic']}")
         lines.append(item["text"])
         if tags:
             lines.append(tags)
-        lines.append("-" * 44)
+        lines.append("-" * 46)
     return "\n".join(lines)
 
 
@@ -106,7 +109,7 @@ with st.sidebar:
 
     try:
         llm_client.get_client()
-        st.success("API key detected from .env")
+        st.success("API key detected")
     except ValueError as err:
         st.error(str(err))
 
@@ -138,7 +141,7 @@ with st.sidebar:
         st.write(", ".join(guardrails.BANNED_WORDS))
 
 
-st.title("📅 ContentForge — AI Content Calendar")
+st.title("📅 ContentForge: Prompt-Powered Content Generator")
 st.caption("Plan, edit, guard, regenerate, and export a structured multi-day social media calendar.")
 
 tab_planner, tab_voice_compare = st.tabs(
@@ -150,7 +153,7 @@ with tab_planner:
         topics_raw = st.text_area(
             "Enter topics (one per line or comma-separated)",
             value="Morning productivity routines\nPython tips for beginners\nBehind the scenes of an AI internship\nWeekend recharge ideas",
-            height=110,
+            height=135,
         )
         num_days = st.slider("Number of days to plan", min_value=1, max_value=7, value=7)
         submitted = st.form_submit_button("Generate Content Calendar", type="primary")
